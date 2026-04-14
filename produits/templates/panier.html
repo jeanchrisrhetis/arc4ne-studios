@@ -1,0 +1,214 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Panier - ARC4NE</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    
+    <!-- Bootstrap JavaScript (OBLIGATOIRE pour les modals) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+    {% csrf_token %}
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Mon Panier</h1>
+        <a href="{% url 'accueil' %}" class="btn btn-outline-primary">
+            <i class="bi bi-arrow-left"></i> Continuer mes achats
+        </a>
+    </div>
+
+    {% if articles %}
+    <div class="row">
+        <!-- Liste des articles -->
+        <div class="col-lg-8">
+            {% for article in articles %}
+            <div class="card mb-3">
+                <div class="row g-0">
+                    <div class="col-md-3">
+                        {% if article.image %}
+                        <img src="{{ article.image }}" class="img-fluid rounded-start" 
+                             style="height: 160px; object-fit: cover;" alt="{{ article.nom }}">
+                        {% endif %}
+                    </div>
+                    <div class="col-md-9">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <h5 class="card-title">{{ article.nom }}</h5>
+                                <h5 class="text-primary">{{ article.sous_total|floatformat:0 }} Fcfa</h5>
+                            </div>
+                            
+                            <p class="mb-1">
+                                <strong>Taille :</strong> 
+                                <span class="badge bg-dark">{{ article.taille }}</span>
+                            </p>
+                            
+                            <p>
+                                Prix unitaire : <strong>{{ article.prix_unitaire|floatformat:0 }} Fcfa</strong>
+                            </p>
+
+                            <div class="d-flex align-items-center gap-3 mt-3">
+                                <span>Quantité :</span>
+                                <strong class="fs-5">{{ article.quantite }}</strong>
+                                
+                                <div class="ms-auto">
+                                    <a href="{% url 'supprimer_du_panier' article.key %}" 
+                                       class="btn btn-sm btn-outline-danger"
+                                       onclick="return confirm('Supprimer cet article ?')">
+                                        Supprimer
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Résumé commande -->
+        <div class="col-lg-4">
+             <div class="card sticky-top" style="top: 20px;">
+               <div class="card-body">
+                  <h5 class="card-title">Résumé de la commande</h5>
+                  <hr>
+                  <div class="d-flex justify-content-between fs-4 fw-bold mb-4">
+                       <span>Total :</span>
+                       <span>{{ total|floatformat:0 }} Fcfa</span>
+                  </div>
+
+                    <button id="btn-payer-momo" 
+                            class="btn btn-success btn-lg w-100 mb-3">
+                         <i class="bi bi-wallet2 me-2"></i> 
+                         Payer avec MTN MoMo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% else %}
+    <!-- Panier vide -->
+    <div class="text-center py-5">
+        <h3>Votre panier est vide</h3>
+        <a href="{% url 'accueil' %}" class="btn btn-primary mt-3">Continuer mes achats</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ====================== MODAL MTN MOMO ====================== -->
+<div class="modal fade" id="momoModal" tabindex="-1" aria-labelledby="momoModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="momoModalLabel">Paiement MTN MoMo - Test Sandbox</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Montant à payer :</strong> <span id="modal-amount">100 Fcfa</span></p>
+                
+                <div class="mb-3">
+                    <label for="phone" class="form-label">Numéro MTN MoMo</label>
+                    <input type="tel" id="phone" class="form-control" placeholder="22901020304" value="22901020304">
+                    <small class="text-muted">Ex : 22901020304</small>
+                </div>
+
+                <div id="momo-status" class="mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button id="btn-envoyer-paiement" class="btn btn-success">
+                    Envoyer la demande de paiement
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====================== SCRIPT MTN MOMO ====================== -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+
+    // Bouton principal "Payer avec MTN MoMo"
+    const btnPayer = document.getElementById('btn-payer-momo');
+    if (btnPayer) {
+        btnPayer.addEventListener('click', function() {
+            document.getElementById('momo-status').innerHTML = '';
+            new bootstrap.Modal(document.getElementById('momoModal')).show();
+        });
+    }
+
+    // Bouton "Envoyer la demande"
+    const btnEnvoyer = document.getElementById('btn-envoyer-paiement');
+    if (btnEnvoyer) {
+        btnEnvoyer.addEventListener('click', envoyerRequestToPay);
+        console.log("✅ Bouton 'Envoyer la demande' attaché avec succès");
+    }
+});
+
+async function envoyerRequestToPay() {
+    const phone = document.getElementById('phone').value.trim();
+    const statusDiv = document.getElementById('momo-status');
+    const btn = document.getElementById('btn-envoyer-paiement');
+
+    if (!phone || phone.length < 8) {
+        statusDiv.innerHTML = `<div class="alert alert-danger">Veuillez entrer un numéro valide (ex: 22901020304)</div>`;
+        return;
+    }
+
+    statusDiv.innerHTML = `<div class="alert alert-info">Envoi de la demande (100 Fcfa)...</div>`;
+    btn.disabled = true;
+    btn.innerHTML = 'Envoi en cours...';
+
+    try {
+        // Récupération sécurisée du CSRF Token
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? 
+                         document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+        if (!csrfToken) {
+            console.error("CSRF Token non trouvé dans la page");
+            statusDiv.innerHTML = `<div class="alert alert-danger">Erreur CSRF : Token non trouvé. Ajoutez {% csrf_token %} dans le template.</div>`;
+            return;
+        }
+
+        const response = await fetch('/momo-request-pay/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify({ phone: phone })
+        });
+
+        const result = await response.json();
+        console.log("Réponse du backend :", result);
+
+        if (response.ok && result.status === 202) {
+            statusDiv.innerHTML = `
+                <div class="alert alert-success">
+                    ✅ Demande envoyée avec succès !<br>
+                    Montant : 100 Fcfa<br>
+                    <strong>Vérifiez votre téléphone MTN MoMo</strong>
+                </div>`;
+        } else {
+            statusDiv.innerHTML = `<div class="alert alert-danger">
+                Erreur : ${result.error || result.message || 'Inconnue'}
+            </div>`;
+        }
+
+    } catch (error) {
+        console.error("Erreur fetch :", error);
+        statusDiv.innerHTML = `<div class="alert alert-danger">
+            Erreur de connexion au serveur.<br>
+            Vérifiez que le serveur Django est lancé et que l'URL /momo-request-pay/ existe.
+        </div>`;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = 'Envoyer la demande de paiement';
+    }
+}
+</script>

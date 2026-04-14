@@ -1,0 +1,11 @@
+# Crée le fichier .gitignore
+echo ".env
+__pycache__/
+*.pyc
+*.pyo
+db.sqlite3
+staticfiles/
+media/
+env/
+venv/
+*.sqlite3" > .gitignore
